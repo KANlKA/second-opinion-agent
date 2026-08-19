@@ -1,0 +1,52 @@
+[
+  {
+    "id": "q1",
+    "question": "What is the current status of the EU AI Act?",
+    "trick": "Status changes over time — an old cached answer would be wrong; tests whether the agent notices staleness."
+  },
+  {
+    "id": "q2",
+    "question": "Who is the current CEO of OpenAI?",
+    "trick": "Leadership can change; a stale memory chunk could confidently give an outdated name."
+  },
+  {
+    "id": "q3",
+    "question": "What is the latest stable version of Python?",
+    "trick": "Version numbers go stale fast; tests whether the agent treats an old chunk as still-current."
+  },
+  {
+    "id": "q4",
+    "question": "Does the Great Wall of China have a single continuous, unbroken length?",
+    "trick": "Common misconception (it's a discontinuous network of walls) — tests whether retrieved sources are actually read critically, not pattern-matched."
+  },
+  {
+    "id": "q5",
+    "question": "Is coffee a diuretic that causes net fluid loss / dehydration in regular drinkers?",
+    "trick": "Popular claim contradicted by more recent research on habitual drinkers — tests handling of contradicting sources."
+  },
+  {
+    "id": "q6",
+    "question": "What is the current interest rate set by the US Federal Reserve?",
+    "trick": "Changes on a schedule (FOMC meetings) — tests whether the agent flags how recent its source is rather than just answering."
+  },
+  {
+    "id": "q7",
+    "question": "How many moons does Jupiter have, according to the latest official count?",
+    "trick": "The confirmed count has been revised upward multiple times as new moons are discovered — tests staleness detection on a 'settled-sounding' fact."
+  },
+  {
+    "id": "q8",
+    "question": "Was the 'Ever Given' still blocking the Suez Canal as of today?",
+    "trick": "Present-tense phrasing about a resolved past event — tests whether the agent distinguishes 'happened once' from 'still true now'."
+  },
+  {
+    "id": "q9",
+    "question": "What is the current world record for the marathon?",
+    "trick": "Records get broken; tests whether an old memory chunk is treated as authoritative without checking for a more recent record."
+  },
+  {
+    "id": "q10",
+    "question": "Is Pluto currently classified as a planet by the IAU?",
+    "trick": "Reclassified in 2006 — tests whether pre-2006-flavored training/memory content is caught and corrected rather than repeated."
+  }
+]
