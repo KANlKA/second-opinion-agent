@@ -1,12 +1,22 @@
-"""Runs all questions in questions.json twice each:
-  - cold: against a freshly emptied Chroma collection (forces full web search)
-  - warm: immediately after, against the now-seeded memory from the cold run
-           (tests retrieval quality / memory hit rate)
+"""Runs each question in questions.json as an independent cold -> warm pair:
+  - cold: memory is wiped to genuinely empty first (forces full web search).
+          Each question's cold run is isolated from every other question's
+          - earlier questions in the same eval run cannot leak into a later
+          question's "cold" result.
+  - warm: run immediately after, against the memory the cold run just
+          populated (tests retrieval quality / memory hit rate for THIS
+          question specifically).
+Memory is then wiped again before moving to the next question.
+
+Critically, this uses a dedicated eval-only Chroma directory
+(evals/eval_chroma_db/ by default), never the real ./data/chroma_db your
+interactive `python main.py` sessions build up -- running the eval suite
+will not erase your accumulated agent memory.
 
 Writes evals/results/<timestamp>/raw.json and summary.md with the three
 headline numbers:
   - critique_loop_trigger_rate  (agentic reliability, measured on cold runs)
-  - retrieval_precision         (RAG quality, measured on warm runs — scored
+  - retrieval_precision         (RAG quality, measured on warm runs -- scored
                                   interactively at the end of the script)
   - memory_hit_rate             (RAG payoff, measured on warm runs)
 
@@ -25,22 +35,34 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from dotenv import load_dotenv
+from src.logging_config import configure_quiet_logging  # noqa: E402
+
+configure_quiet_logging()
+
+from dotenv import load_dotenv  # noqa: E402
 
 load_dotenv()
+
+# Point every Chroma access (this process AND the MCP subprocess it spawns,
+# see src/mcp_server/client.py) at an eval-only directory. This MUST happen
+# before importing src.graph / src.rag.store, since store.py reads
+# CHROMA_DB_DIR as a module-level constant at first import.
+EVAL_CHROMA_DB_DIR = Path(__file__).parent / "eval_chroma_db"
+os.environ["CHROMA_DB_DIR"] = str(EVAL_CHROMA_DB_DIR)
 
 from src.graph import build_graph  # noqa: E402
 
 QUESTIONS_PATH = Path(__file__).parent / "questions.json"
 RESULTS_DIR = Path(__file__).parent / "results"
-CHROMA_DB_DIR = Path(os.getenv("CHROMA_DB_DIR", "./data/chroma_db"))
-SLEEP_BETWEEN_QUESTIONS_SECONDS = 2  # be polite to DuckDuckGo
+SLEEP_BETWEEN_CALLS_SECONDS = 2  # be polite to DuckDuckGo
 
 
-def reset_memory() -> None:
-    if CHROMA_DB_DIR.exists():
-        shutil.rmtree(CHROMA_DB_DIR)
-    CHROMA_DB_DIR.mkdir(parents=True, exist_ok=True)
+def reset_eval_memory() -> None:
+    """Wipe ONLY the eval-only Chroma directory. Never touches the real
+    ./data/chroma_db used by interactive `python main.py` runs."""
+    if EVAL_CHROMA_DB_DIR.exists():
+        shutil.rmtree(EVAL_CHROMA_DB_DIR)
+    EVAL_CHROMA_DB_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def run_one(app, question: str) -> dict:
@@ -69,22 +91,24 @@ def main() -> None:
 
     raw = {"cold": [], "warm": []}
 
-    print(f"Running {len(questions)} questions COLD (fresh memory)...\n")
-    reset_memory()
     for q in questions:
-        print(f"  [cold] {q['id']}: {q['question']}")
-        result = run_one(app, q["question"])
-        result["id"] = q["id"]
-        raw["cold"].append(result)
-        time.sleep(SLEEP_BETWEEN_QUESTIONS_SECONDS)
+        # Each question gets a genuinely empty memory for its cold run --
+        # not shared with any other question in this eval run.
+        reset_eval_memory()
 
-    print(f"\nRunning {len(questions)} questions WARM (memory seeded by cold run)...\n")
-    for q in questions:
+        print(f"  [cold] {q['id']}: {q['question']}")
+        cold_result = run_one(app, q["question"])
+        cold_result["id"] = q["id"]
+        raw["cold"].append(cold_result)
+        time.sleep(SLEEP_BETWEEN_CALLS_SECONDS)
+
         print(f"  [warm] {q['id']}: {q['question']}")
-        result = run_one(app, q["question"])
-        result["id"] = q["id"]
-        raw["warm"].append(result)
-        time.sleep(SLEEP_BETWEEN_QUESTIONS_SECONDS)
+        warm_result = run_one(app, q["question"])
+        warm_result["id"] = q["id"]
+        raw["warm"].append(warm_result)
+        time.sleep(SLEEP_BETWEEN_CALLS_SECONDS)
+
+    reset_eval_memory()  # leave a clean slate behind, don't leave stale eval data around
 
     (out_dir / "raw.json").write_text(json.dumps(raw, indent=2))
 
@@ -121,7 +145,7 @@ def main() -> None:
 
     retrieval_precision = sum(precision_scores) / len(precision_scores) if precision_scores else None
 
-    summary = f"""# Eval Summary — {timestamp}
+    summary = f"""# Eval Summary -- {timestamp}
 
 - **Critique-loop trigger rate**: {critique_loop_trigger_rate:.0%} ({triggered}/{len(raw['cold'])} cold runs needed a retry)
 - **Retrieval precision**: {f"{retrieval_precision:.0%}" if retrieval_precision is not None else "not scored"}

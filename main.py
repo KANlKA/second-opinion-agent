@@ -7,11 +7,15 @@ from __future__ import annotations
 
 import sys
 
-from dotenv import load_dotenv
+from src.logging_config import configure_quiet_logging
+
+configure_quiet_logging()
+
+from dotenv import load_dotenv  # noqa: E402
 
 load_dotenv()
 
-from src.graph import build_graph  # noqa: E402  (after load_dotenv)
+from src.graph import build_graph  # noqa: E402  (after load_dotenv/logging)
 
 
 def main() -> None:

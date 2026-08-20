@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 
+from src.json_utils import sanitize_search_query, strip_json_fence
 from src.llm import complete
 from src.state import AgentState
 
@@ -14,8 +15,9 @@ SYSTEM = (
     "You judge whether retrieved memory chunks are enough to answer a "
     "question well and CURRENTLY (assume the memory could be stale). "
     'Respond ONLY with JSON: {"coverage": "sufficient"|"partial"|"empty", '
-    '"gap": "<if partial or empty, what specific thing is missing or needs '
-    'a fresh web search; empty string if sufficient>"}'
+    '"gap": "<a short web-search-engine query, 2-8 words, keyword style '
+    "like you'd type into Google — NOT a sentence — for whatever specific "
+    'thing is missing or needs a fresh search; empty string if sufficient>"}'
 )
 
 
@@ -31,9 +33,9 @@ def assess_coverage(state: AgentState) -> dict:
     raw = complete(SYSTEM, user, temperature=0.0)
 
     try:
-        parsed = json.loads(raw.strip().strip("```json").strip("```").strip())
+        parsed = json.loads(strip_json_fence(raw))
         coverage = parsed.get("coverage", "partial")
-        gap = parsed.get("gap", query)
+        gap = sanitize_search_query(parsed.get("gap", ""), fallback=query)
         if coverage not in ("sufficient", "partial", "empty"):
             coverage = "partial"
     except json.JSONDecodeError:

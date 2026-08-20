@@ -14,9 +14,10 @@ import json
 import os
 from functools import lru_cache
 
+from src.json_utils import strip_json_fence
 from src.llm import complete
 
-RERANK_BACKEND = os.getenv("RERANK_BACKEND", "llm").lower()
+RERANK_BACKEND = os.getenv("RERANK_BACKEND", "cross_encoder").lower()
 TOP_K_RERANK = int(os.getenv("TOP_K_RERANK", "3"))
 
 
@@ -55,8 +56,7 @@ def _rerank_llm(question: str, chunks: list[dict], top_k: int) -> list[dict]:
     user = f"Question: {question}\n\nPassages:\n{numbered}"
     raw = complete(system, user, temperature=0.0)
     try:
-        cleaned = raw.strip().strip("```json").strip("```").strip()
-        scored = json.loads(cleaned)
+        scored = json.loads(strip_json_fence(raw))
         for entry in scored:
             idx = entry["index"]
             if 0 <= idx < len(chunks):

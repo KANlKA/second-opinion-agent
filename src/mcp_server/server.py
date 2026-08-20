@@ -10,9 +10,16 @@ MCP" rather than just importing the functions directly.
 """
 from __future__ import annotations
 
+from src.logging_config import configure_quiet_logging
+
+configure_quiet_logging()  # must run before mcp/sentence_transformers imports below
+
 from mcp.server.fastmcp import FastMCP
 
 from src.mcp_server import tools as impl
+
+configure_quiet_logging()  # call again: FastMCP's import installs its own
+# logging handler, which can silently override the level set above.
 
 server = FastMCP("second-opinion-tools")
 

@@ -19,17 +19,28 @@ USER_AGENT = "second-opinion-agent/0.1 (research tool)"
 
 
 def web_search(query: str, max_results: int = 5) -> list[dict]:
-    """DuckDuckGo search, no API key needed. Returns title/url/snippet."""
+    """DuckDuckGo search, no API key needed. Returns title/url/snippet.
+
+    Returns an empty list on any search/network failure instead of raising,
+    so a DDG outage or DNS/connectivity problem degrades to "no results"
+    (which assess_coverage/critique can react to) rather than crashing the
+    whole graph.
+    """
     out = []
-    with DDGS() as ddgs:
-        for r in ddgs.text(query, max_results=max_results):
-            out.append(
-                {
-                    "title": r.get("title", ""),
-                    "url": r.get("href", ""),
-                    "snippet": r.get("body", ""),
-                }
-            )
+    try:
+        with DDGS() as ddgs:
+            for r in ddgs.text(query, max_results=max_results):
+                out.append(
+                    {
+                        "title": r.get("title", ""),
+                        "url": r.get("href", ""),
+                        "snippet": r.get("body", ""),
+                    }
+                )
+    except Exception:  # noqa: BLE001 - deliberately broad: any search backend
+        # failure (network, rate limit, backend outage) should degrade to
+        # "no results found" rather than take down the graph.
+        return []
     return out
 
 

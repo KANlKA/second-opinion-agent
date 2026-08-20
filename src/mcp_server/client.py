@@ -4,21 +4,30 @@ directly, so the graph genuinely goes through the MCP boundary.
 """
 from __future__ import annotations
 
+import os
 import sys
 from contextlib import asynccontextmanager
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-SERVER_PARAMS = StdioServerParameters(
-    command=sys.executable,
-    args=["-m", "src.mcp_server.server"],
-)
+
+def _server_params() -> StdioServerParameters:
+    # Build fresh on every call (not once at import time) and pass the
+    # current os.environ explicitly, so a caller that sets env vars before
+    # calling — e.g. evals/run_eval.py overriding CHROMA_DB_DIR to point at
+    # an eval-only directory instead of the real one — is reliably picked
+    # up by the subprocess rather than depending on implicit inheritance.
+    return StdioServerParameters(
+        command=sys.executable,
+        args=["-m", "src.mcp_server.server"],
+        env=dict(os.environ),
+    )
 
 
 @asynccontextmanager
 async def mcp_session():
-    async with stdio_client(SERVER_PARAMS) as (read, write):
+    async with stdio_client(_server_params()) as (read, write):
         async with ClientSession(read, write) as session:
             await session.initialize()
             yield session
