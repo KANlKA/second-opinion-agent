@@ -45,23 +45,30 @@ def critique(state: AgentState) -> dict:
     raw = complete(SYSTEM, user, temperature=0.0)
 
     issues: list[str] = []
-    search_query = state.get("coverage_gap", query)  # fallback if parsing fails
+    # The initial coverage query is a better fallback than free-form critique
+    # prose, which is often too long and too vague for a search engine.
+    search_query = sanitize_search_query(state.get("coverage_gap"), fallback=query)
     try:
         parsed = json.loads(strip_json_fence(raw))
-        issues = parsed.get("issues", [])
-        if not isinstance(issues, list):
-            issues = []
+        raw_issues = parsed.get("issues", [])
+        issues = (
+            [issue.strip() for issue in raw_issues if isinstance(issue, str) and issue.strip()]
+            if isinstance(raw_issues, list)
+            else []
+        )
         if issues:
             # Feed a targeted follow-up query forward so a retry searches
             # for evidence to fix the specific finding, not whatever
             # coverage_gap happened to be set to before this critique ran.
-            search_query = sanitize_search_query(parsed.get("search_query", ""), fallback=issues[0])
-    except json.JSONDecodeError:
+            search_query = sanitize_search_query(
+                parsed.get("search_query", ""), fallback=search_query
+            )
+    except (AttributeError, TypeError, json.JSONDecodeError):
         issues = []
 
     loop_count = state.get("loop_count", 0)
     return {
         "critique_notes": issues,
         "loop_count": loop_count + 1 if issues else loop_count,
-        "coverage_gap": search_query if issues else state.get("coverage_gap", query),
+        "coverage_gap": search_query if issues else state.get("coverage_gap", ""),
     }

@@ -111,8 +111,9 @@ python evals/run_eval.py
 ```
 
 This runs all 10 questions in `evals/questions.json` twice each — once
-against a fresh empty Chroma collection (`cold`), once against a
-pre-seeded one (`warm`) — and writes:
+as an isolated cold/warm pair: a fresh empty Chroma collection (`cold`),
+then the memory seeded by that same question (`warm`). The eval uses its own
+temporary Chroma directory, so it never deletes interactive memory.
 
 - `evals/results/<timestamp>/raw.json` — full per-question logs
 - `evals/results/<timestamp>/summary.md` — the three headline numbers:
@@ -138,8 +139,11 @@ Then point any MCP-compatible client (e.g. the MCP Inspector) at it to call
 - **Embeddings**: default is `sentence-transformers/all-MiniLM-L6-v2`,
   runs on CPU, zero API calls. Set `EMBEDDING_PROVIDER=gemini` in `.env` to
   use Gemini's free-tier embedding endpoint instead (needs `GEMINI_API_KEY`).
-- **Web search**: `duckduckgo_search`, no API key required. Rate-limited by
+- **Web search**: `ddgs` (DuckDuckGo), no API key required. Rate-limited by
   DuckDuckGo itself if you hammer it — the eval script sleeps briefly
   between questions to stay under that.
 - **Vector store**: Chroma's local persistent client, stored in
   `data/chroma_db/`. Delete that folder to reset memory to empty.
+- **Groq limits**: a `429` means the selected model's quota is exhausted.
+  Wait for the provider's retry window, choose another available Groq model
+  in `.env`, or use Gemini. The CLI reports this without a traceback.

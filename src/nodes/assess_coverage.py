@@ -35,10 +35,14 @@ def assess_coverage(state: AgentState) -> dict:
     try:
         parsed = json.loads(strip_json_fence(raw))
         coverage = parsed.get("coverage", "partial")
-        gap = sanitize_search_query(parsed.get("gap", ""), fallback=query)
         if coverage not in ("sufficient", "partial", "empty"):
             coverage = "partial"
-    except json.JSONDecodeError:
+        # A sufficient answer does not need a search query. Keeping this
+        # empty maintains the state contract and avoids misleading callers.
+        gap = "" if coverage == "sufficient" else sanitize_search_query(
+            parsed.get("gap", ""), fallback=query
+        )
+    except (AttributeError, TypeError, json.JSONDecodeError):
         # If the judgment call itself fails, fail safe toward searching
         # rather than confidently answering from possibly-irrelevant memory.
         coverage, gap = "partial", query

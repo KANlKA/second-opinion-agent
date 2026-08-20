@@ -16,6 +16,7 @@ from dotenv import load_dotenv  # noqa: E402
 load_dotenv()
 
 from src.graph import build_graph  # noqa: E402  (after load_dotenv/logging)
+from src.llm import LLMCallError  # noqa: E402
 
 
 def main() -> None:
@@ -27,7 +28,11 @@ def main() -> None:
     app = build_graph()
 
     print(f"\n> Researching: {query}\n")
-    final_state = app.invoke({"query": query, "loop_count": 0, "used_web_search": False})
+    try:
+        final_state = app.invoke({"query": query, "loop_count": 0, "used_web_search": False})
+    except LLMCallError as exc:
+        print(f"Research could not complete: {exc}", file=sys.stderr)
+        sys.exit(2)
 
     print("=" * 70)
     print("COVERAGE:", final_state.get("coverage"))

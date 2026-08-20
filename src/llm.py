@@ -18,9 +18,9 @@ RETRY_BACKOFF_SECONDS = 2
 
 # Groq's daily token quota is tracked per-model and varies a lot by model
 # (some as low as ~100-200K TPD, others 500K+). Its 429 responses include
-# "Please try again in <Xm >Y.Zs" — if we can parse that, wait the actual
-# suggested time (capped, so a script doesn't hang for an hour) instead of
-# giving up after a few seconds of fast backoff.
+# "Please try again in <Xm >Y.Zs". We retry only short waits: holding a
+# command open for minutes does not solve a token-per-day quota and makes the
+# CLI appear frozen.
 MAX_RATE_LIMIT_WAIT_SECONDS = 90
 _RETRY_AFTER_RE = re.compile(r"try again in (?:(\d+)m)?\s*([\d.]+)s")
 
@@ -28,6 +28,10 @@ try:
     from groq import RateLimitError as _GroqRateLimitError
 except ImportError:  # pragma: no cover - groq not installed / different version
     _GroqRateLimitError = None
+
+
+class LLMCallError(RuntimeError):
+    """An LLM provider could not complete a request after safe retries."""
 
 
 def _parse_retry_after_seconds(message: str) -> float | None:
@@ -82,28 +86,34 @@ def complete(system: str, user: str, temperature: float = 0.2) -> str:
 
             if _GroqRateLimitError is not None and isinstance(e, _GroqRateLimitError):
                 suggested = _parse_retry_after_seconds(str(e))
-                wait = min(suggested + 2, MAX_RATE_LIMIT_WAIT_SECONDS) if suggested else MAX_RATE_LIMIT_WAIT_SECONDS
-                print(f"  [rate limit] waiting {wait:.0f}s before retrying (Groq daily quota)...")
+                if suggested is None or suggested > MAX_RATE_LIMIT_WAIT_SECONDS:
+                    break
+                wait = suggested + 2
+                print(f"  [rate limit] waiting {wait:.0f}s before retrying Groq...")
             else:
                 wait = RETRY_BACKOFF_SECONDS * attempt
             time.sleep(wait)
 
     is_rate_limit = _GroqRateLimitError is not None and isinstance(last_err, _GroqRateLimitError)
     if is_rate_limit:
-        raise RuntimeError(
-            f"Groq daily token quota exhausted for model "
-            f"'{os.getenv('GROQ_MODEL', 'llama-3.3-70b-versatile')}' even after waiting. "
-            f"Groq tracks this limit PER MODEL, so switching GROQ_MODEL in your .env "
-            f"to a different model (e.g. llama-3.1-8b-instant) gives you a separate, "
-            f"likely-untouched quota. Alternatively wait for the daily window to roll "
-            f"over, or set RERANK_BACKEND=cross_encoder in .env to cut token usage "
+        suggested = _parse_retry_after_seconds(str(last_err))
+        retry_hint = (
+            f" Groq suggests retrying in about {suggested:.0f} seconds."
+            if suggested is not None
+            else ""
+        )
+        raise LLMCallError(
+            f"Groq rate limit reached for model "
+            f"'{os.getenv('GROQ_MODEL', 'llama-3.3-70b-versatile')}'.{retry_hint} "
+            f"Wait for that retry window, choose another available Groq model in your "
+            f".env, or use Gemini. You can also set RERANK_BACKEND=cross_encoder in "
+            f".env to cut token usage "
             f"substantially (reranking is one of the most frequent LLM calls in this "
-            f"graph). Last error: {last_err!r}"
+            f"graph)."
         ) from last_err
-    raise RuntimeError(
+    raise LLMCallError(
         f"LLM call failed after {MAX_RETRIES} attempts using provider="
         f"'{LLM_PROVIDER}'. This is usually either (a) no/expired API key "
         f"in .env, or (b) no network access to the provider's API from "
-        f"this machine/sandbox — not a bug in the graph itself. "
-        f"Last error: {last_err!r}"
+        f"this machine/sandbox — not a bug in the graph itself."
     ) from last_err

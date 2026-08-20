@@ -25,8 +25,10 @@ MAX_SEARCH_QUERY_WORDS = 12  # safety net: if an LLM asked for a short
 # instead, a query that long makes a worse search than the fallback.
 
 
-def sanitize_search_query(candidate: str, fallback: str) -> str:
-    candidate = (candidate or "").strip()
+def sanitize_search_query(candidate: object, fallback: str) -> str:
+    """Return a short keyword query, falling back safely for malformed LLM JSON."""
+    fallback = fallback.strip() if isinstance(fallback, str) else ""
+    candidate = candidate.strip() if isinstance(candidate, str) else ""
     if not candidate or len(candidate.split()) > MAX_SEARCH_QUERY_WORDS:
         return fallback
     return candidate

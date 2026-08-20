@@ -37,6 +37,11 @@ def configure_quiet_logging() -> None:
     ):
         logging.getLogger(noisy).setLevel(level_name)
 
+    # Some pages legitimately return an empty body (or a non-HTML response).
+    # trafilatura logs those expected fetch failures at ERROR even though
+    # fetch_page returns a soft failure that the graph already handles.
+    logging.getLogger("trafilatura").setLevel(logging.CRITICAL)
+
     # pydantic_settings' "IncompleteFieldDefinitionWarning" and similar are
     # raised via the warnings module, not logging — separate suppression.
     warnings.filterwarnings("ignore", module="pydantic_settings")

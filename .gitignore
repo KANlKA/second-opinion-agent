@@ -6,5 +6,5 @@ data/chroma_db/*
 !data/chroma_db/.gitkeep
 evals/results/*
 !evals/results/.gitkeep
+evals/eval_chroma_db/
 demo/*.gif
- 
